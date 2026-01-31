@@ -1,0 +1,700 @@
+لو عاوز اخد الديفولت من اي حقل many2one>>>>>>>>>>> اما اجي افتح ويزارد اخد الديفولت
+        
+    @api.model
+    def default_get(self, fields):
+        res = super().default_get(fields)
+        print('res========', res)
+        
+        context = self.env.context
+        if context.get('active_model') == 'sale.order.line' and context.get('active_id'):
+            line = self.env['sale.order.line'].browse(context['active_id'])
+            print('line=================', line)
+            ------------------------------------------------------
+        line_id = self.env['sale.order.line'].browse(self.env.context.get('active_id'))
+        ------------------------------------------------------
+            
+            # Fields In form
+            res['partner_id'] = line.order_id.partner_id.id
+            res['date_order'] = line.order_id.date_order
+            res['payment_term_id'] = line.order_id.payment_term_id.id
+            # Fields In lines
+            res['line_ids'] = [(0, 0, {
+                'product_template_id': line.product_template_id.id,
+                'product_uom_qty': line.product_uom_qty,
+                'price_unit': line.price_unit,
+                'price_subtotal': line.price_subtotal,
+                'currency_id': line.order_id.currency_id.id,
+            })]
+
+        return res
+        
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ style="border-bottom:2px solid #000;"
+ بيعمل خط افقي بين الهيدر والقيم
+<div class="row mt-4">
+
+<!-- LEFT -->
+<div class="col-6 text-start">
+
+<!-- RIGHT -->
+<div class="col-6 text-end">
+ 
+    
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+    هذا الكود يمنع أي مستخدم غير مخوّل من تأكيد السجل (confirm).
+    ✅  def action_confirm(self):
+        	self.ensure_one() 
+        	self.user = self.env.user 
+        	if self.env.user not in self.user_ids:
+            		raise ValidationError(_("Only assigned users can confirm."))
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+    عند تنفيذ action_confirm (عند تأكيد الإجراء)، يتم إرسال إشعار للمستخدمين الموجودين في مجموعة معينة داخل النظام.
+      ✅  def action_confirm(self):
+        super().action_confirm()
+        group_id = self.env.ref('installment.group_custom_notification', raise_if_not_found=False)
+
+        # user_ids = self.env['res.users'].sudo().search([('groups_id', 'in', group_id.ids)])
+        user_ids = group_id.users
+
+
+        for user in user_ids:
+            message = _(
+                f"Dear {user.name}, New quality test has been added for %s", self._get_html_link())
+
+            chat = self.env['discuss.channel'].with_user(self.env.user).channel_get(user.partner_id.ids)
+            chat.message_post(
+                body=_(message),
+                message_type='comment',
+                subtype_xmlid='mail.mt_comment',
+            )
+  
+        															sudo() يُستخدم لتجاوز قيود الصلاحيات حتى يتمكن المسؤول من رؤية جميع المستخدمين. ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ ✅ print(rec.env.user)                          # res.users(2,)
+ print(rec.env.user.name)                        # Mitchell Admin
+ print(rec.env.user.id)                          # 2
+ print(rec.env.user.login)                       # room
+ print(rec.env.user.company_id)                  # res.company(1,)
+ print(rec.env.user.email)                       # admin@yourcompany.example.com
+ print(rec.env.user.lang )                       # en_US
+
+ self.env.user                                                     ==>>   سجل المستخدم الحالي
+ self.env.user.name                                                ==>>   اسم المستخدم.
+ self.env.user.id = self.env.uid                                   ==>>      ID المستخدم.
+ self.env.user.login                                               ==>>  اسم تسجيل الدخول للمستخدم.
+ self.env.user.company_id                                          ==>>    الشركة المرتبطة بالمستخدم
+ self.env.user.email                                               ==>>   ايميل المستخدم.
+ self.env.user.lang                                                ==>>   لغة المستخدم .
+ 
+ 
+ domain="[('field_name', '=', uid)]"
+
+ ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+## عند اختيار المستخدم تلقائي يتحدد الشركه الخاصه بيه وبناءا ع الشركه بتحدد العمله الخاصه بالشركه ويظهر شكل العمله قبل المبلغ
+ ✅ user_id = fields.Many2one('res.users')
+ company_id = fields.Many2one('res.company', string='Company',related='lawyer_id.company_id')
+ currency_id = fields.Many2one('res.currency', related='company_id.currency_id')
+ price = fields.Monetary(currency_field='currency_id')
+                                               (EX)
+ user_id = Mitchell Admin
+ company_id = YourCompany
+ currency_id =  EGP
+ price =   LE 150
+ ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# إنشاء فاتورة مرتبطة بأمر البيع
+✅ invoice = self._create_invoices()
+## تأكيد الفاتورة (نشرها)
+ invoice.action_post()
+
+# تسجيل دفعة الدفع تلقائيًا
+     payment_register = self.env['account.payment.register'].with_context(
+         active_model='account.move', active_ids=invoice.ids
+     ).create({
+         'payment_date': invoice.date,
+     })._create_payments()
+ ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+create_uid: المستخدم الذي قام بإنشاء السجل.
+create_date: تاريخ ووقت إنشاء السجل.
+write_uid: المستخدم الذي قام بآخر تعديل على السجل.
+write_date: تاريخ ووقت آخر تعديل على السجل. ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ هذه الدالة تحسب تلقائيًا (@api.depends) القيم الخاصة بحقل new_products_ids بناءً على المنتجات التي يمكن شراؤها (purchase_ok).
+ @api.depends("order_line.product_id.purchase_ok")
+    def _compute_new_products_ids(self):
+        for rec in self:
+            rec.new_products_ids = rec.order_line.filtered(lambda a: a.product_id.purchase_ok) ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+    def _compute_is_boolean_field(self):
+        for rec in self:
+            rec.is_boolean_field = not rec.env.user.has_group("installment.user_have_confirm")
+            
+متى يصبح is_boolean_field = True؟
+    عندما لا يكون المستخدم عضوًا في المجموعة installment.user_have_confirm.
+متى يصبح is_boolean_field = False؟
+    عندما يكون المستخدم عضوًا في المجموعة installment.user_have_confirm.
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+return self.env.ref('module_name.XML_ID_of_report').report_action(self)
+طباعة تقرير PDF بنقرة زر واحد
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+(0, 0, {...})	إنشاء سجل جديد وربطه بالموديل الحالي.
+(1, id, {...})	تحديث سجل موجود بـ id.
+(2, id, 0)	حذف السجل المرتبط نهائيًا من قاعدة البيانات.
+(3, id, 0)	إزالة العلاقة بين السجلين بدون حذف السجل المرتبط.
+(4, id, 0)	إضافة سجل موجود للعلاقة.
+(5, 0, 0)	مسح جميع السجلات المرتبطة.
+(6, 0, [ids])	استبدال السجلات المرتبطة بقائمة جديدة من ids.
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+    ✅ def action_add_line(self):
+        self.ensure_one()
+        self.copy({
+            'installment_id': self.installment_id.id,
+            'date': self.date,
+            'amount': self.amount,
+            'state': 'draft',
+            'serial_number': self.serial_number + 1,
+        })  
+                                                                        or 
+          def action_add_line(self):
+        self.copy(default={
+            'serial_number': self.serial_number + 1,
+            'state': 'draft',
+            })
+            عند الضغط علي الزرار يتم انشاء سطر جديد ف ون تو مني 
+         -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+        ✅ for rec in res:
+            serial_number = 1
+            for line in rec.payment_ids:
+                line.serial_number = serial_number
+                serial_number += 1 
+                اختصار، يضمن الكود أن serial_number دائمًا مرتب تصاعديًا
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+✅ def _set_count(self):
+        self.ensure_one()
+        for rec in self:
+            existing_count = len(rec.payment_ids)
+            if rec.count > existing_count:
+                new_payments = [(0, 0, {
+                    'date': self.date,
+                    'amount': self.amount,
+                    'state': 'draft',
+                    'serial_number': i + 1 + existing_count,
+                }) for i in range(rec.count - existing_count)]
+                rec.write({'payment_ids': new_payments})
+            elif rec.count < existing_count:
+                lines_to_remove = rec.payment_ids[rec.count:]
+                rec.write({'payment_ids': [(2, line.id, False) for line in lines_to_remove]})
+
+            serial_number = 1
+            for line in rec.payment_ids:
+                line.serial_number = serial_number
+                serial_number += 1
+                الدالة تضيف أو تحذف السجلات في payment_ids وفقًا لقيمة count، مع إعادة ترقيم serial_number تلقائيًا. ✅
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+✅ def _check_quotation_date(self):
+        """ إلغاء العروض المنتهية بناءً على عدد الأيام المحدد في الإعدادات """
+        days = int(self.env["ir.config_parameter"].sudo().get_param("sale.config_days", default=0))
+        today = fields.Datetime.today()
+        expiration_date = today - timedelta(days=days)
+        expired_orders = self.search([
+            ("date_order", "<=", expiration_date),
+            ("state", "=", "draft")
+        ])
+        expired_orders.action_cancel()
+
+🔹 هدف الكود: إلغاء عروض الأسعار (Quotations) التي تجاوزت مدة الصلاحية المحددة في الإعدادات (sale.config_days). يتم ذلك بالبحث عن العروض التي مرّ عليها عدد معين من الأيام وهي في حالة المسودة (Quotation- draft)، ثم إلغاؤها تلقائيًا. -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+✅ factor_inv = تحويل الوحدة للمنتج (عدد القطع في كل وحدة شراء).
+✅ allowed_over_qty = النسبة المسموح بها كزيادة عن الكمية الأصلية
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+✅ <button name="%(اسم الموديول.action of the model)d" 
+                            string="" 
+                            type="action" 
+                            class="oe_highlight"/>
+                            عند الضغط ع الزرار يفتح الفورم المرتبطه بالاكشن
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+✅ column_invisible="parent.hide_price_unit == True" 
+✅ hide_price_unit >> boolean field
+✅ استخدم column_invisible إذا كنت تريد إخفاء العمود بالكامل من القائمة (tree view).
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+✅ <field name="hide_price_unit" groups="base.group_no_one"/>                
+  اظهاار الحقل عند تفعيل degug mode       
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+✅ color = fields.Integer(required=True) >>>>>>>>>>  widget="color_picker" 
+✅ color_2 = fields.Char(required=True)  >>>>>>>>>>  widget="color" ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+✅ <tree export_xlsx="0"> 
+لمنع المستخدمين من تصدير البيانات إلى ملف Excel (XLSX).
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+✅ ondelete='restrict' 🔒
+
+    يمنع حذف السجل الرئيسي إذا كان هناك سجلات مرتبطة به.
+    مثال: لا يمكنك حذف مريض إذا كان لديه مواعيد.
+✅ ondelete='cascade' 🗑️
+
+    يحذف السجلات المرتبطة تلقائيًا عند حذف السجل الرئيسي.
+    مثال: إذا حذفت مريضًا، سيتم حذف جميع مواعيده أيضًا.
+    
+✅ ondelete='set null' 🗑️
+    يتم جعل الحقل فارغًا (NULL) بدل الحذف.
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+لو عاوز تظهر شكل الكام ف الريكورد بشكل معين
+✅ def _compute_display_name(self):
+   	for record in self:
+       		record.display_name = f"[{record.ref}] {record.name}"   
+                                                                                  [HP00001] aa -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ ✅***	  class ResPartner(models.Model):
+    _inherit = 'res.partner'
+1-    _rec_names_search = ['name', 'phone', 'email']  # The first way to search for a customer by phone number
+                                                              
+2-      @api.model
+	def _name_search(self, name='', args=None, operator='ilike', limit=100, name_get_uid=None):
+        args = list(args or [])
+        if name:
+            args += [('name', operator, name), ('email', operator, name),
+                     ('phone', operator, name)]
+            return self._search(args, limit=limit, access_rights_uid=name_get_uid)
+        
+3-    @api.model
+    def name_search(self, name='', args=None, operator='ilike', limit=100):
+        domain = [('code', operator, name)] + (args or [])
+        print('domain>>>>>>>>>>>>>>>>>>', domain)
+        records = self.search(domain, limit=limit)
+        print('records>>>>>>>', records)
+        return [(record.id, record.code) for record in records.sudo()]
+        
+4- @api.model
+    def name_search(self, name='', args=None, operator='ilike', limit=100):
+        args = args or []
+        domain = ['|', ('name', operator, name), ('relation', operator, name)]
+        domain += args
+        records = self.search(domain, limit=limit)
+        return [(rec.id, f"{rec.name or ''} - {rec.relation}") for rec in records]
+الخلاصة هي أن الكود يهدف إلى تمكين البحث عن العملاء في Odoo باستخدام الحقول: الاسم، الهاتف، والبريد الإلكتروني.                                                          
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+✅ how to inherit a field to existing one2many tree view in odoo 16 erp 
+
+class SaleOrderLine(models.Model):
+    _inherit = 'sale.order.line'
+
+
+     = fields.
+    
+<xpath expr="//form/sheet/notebook/page/field[@name='One2many_field']/tree/field[@name='product_template_id']" position="after">
+                    <field name=""/>
+                </xpath>
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  لو عاوز تضيف new tap
+✅<xpath expr="//page[1]" position="after">
+         <page string="New Page Tab">
+         </page>
+     </xpath>
+    
+
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------    
+زرار داخل صفحه
+✅ <xpath expr="//page[@name='name_page']" position="inside">
+                    <button name=""
+                            string=""
+                            type="object"
+                            class="btn-primary"/>
+                </xpath>
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+   لو عاوز تضيف new button
+ ✅ <xpath expr="//header" position="inside">
+                    <button name="button_by_inherit"
+                            string="Button By Inherit"
+                            type="object"
+                            class="oe_highlight"
+                    />
+                </xpath>
+                
+            
+                
+     <xpath expr="//button[@name='button_draft']" position="after">
+                    <button name="button_by_inherit"
+                            string="Button By Inherit"
+                            type="object"
+                            class="oe_highlight"
+                    />
+                </xpath>
+                
+      <xpath expr="//header/button[@id='draft_confirm']" position="attributes">
+                    <attribute name="groups">purchase_approval_flow.group_purchase_approver</attribute>
+                </xpath>
+                
+   <div name="button_box" position="inside">
+                    <button name=""				>>>>>>>>>>>> Smart Button
+                            type=""
+                            string=""
+                            class=""
+                            icon=""/>
+                </div>       
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+لو عاوز تجيب البيانات من postman
+✅ json_data = request.httprequest.data.decode()
+            vals = json.loads(json_data)  
+            =
+	vals = request.httprequest.get_json()
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+لو عاوز تطبع صوره مع الريبورت
+✅ <t t-if="o.image_1920">
+                            <img t-att-src="image_data_uri(o.image_1920)"
+                                 alt="Patient Image"/>
+                        </t>
+                        <t t-else="">
+                            <img t-att-src="'hospital_odoo15/static/description/icon.png'"
+                                 alt="Default Image"/>
+                        </t>
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+✅***Smart button****
+        def action_view_owner(self):
+        action = self.env['ir.actions.actions']._for_xml_id('app_one.owner_action')
+        view_id = self.env.ref('app_one.owner_view_form').id
+        action['res_id'] = self.owner_id.id
+        action['views'] = [[view_id, 'form']]
+        return action
+        نوصل للاكشن الي من خلاله بقدر افتح الفورم فيو
+        نوصل للفورم بتاع الاونر
+        ريس ايدي عشان يفتح الفورم
+        
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------        
+ ✅*** 'line_ids' : [(0,0,{
+                            'description' : line.description,
+                            'area' : line.area
+                        }) for line in self.line_ids],
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+✅***from odoo import models, api
+from io import BytesIO
+import xlwt
+import base64
+
+class SaleOrder(models.Model):
+    _inherit = 'sale.order'
+
+    def action_export_excel(self):
+        workbook = xlwt.Workbook()
+        sheet = workbook.add_sheet('Sale Orders')
+        bold = xlwt.easyxf('font: bold 1')
+
+        headers = ['Customer', 'Order Number', 'Order Date', 'Total']
+        for col, header in enumerate(headers):
+            sheet.write(0, col, header, bold)
+
+        row = 1
+        for order in self.filtered(lambda o: o.state == 'sale'):
+            sheet.write(row, 0, order.partner_id.name or '')
+            sheet.write(row, 1, order.name)
+            sheet.write(row, 2, str(order.date_order.date()))
+            sheet.write(row, 3, order.amount_total)
+            row += 1
+
+        fp = BytesIO()
+        workbook.save(fp)
+        fp.seek(0)
+
+        attachment = self.env['ir.attachment'].create({
+            'name': 'sale_orders.xls',
+            'type': 'binary',
+            'datas': base64.b64encode(fp.read()),
+            'res_model': 'sale.order',
+            'res_id': self.ids[0] if self else False,
+            'mimetype': 'application/vnd.ms-excel'
+        })
+        
+        return {
+            'type': 'ir.actions.act_url',
+            'url': f'/web/content/{attachment.id}?download=true',
+            'target': 'new',
+        }
+        
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+✅***	for record in self:
+	    self._cr.execute("DELETE FROM %s WHERE id = %%s" % self._table, (record.id,))
+	    record.invalidate_recordset()
+	        self._cr.execute(...): هذا السطر يقوم بحذف السجل من الجدول في قاعدة البيانات مباشرة.
+
+        %s يتم استبداله باسم الجدول (مثلاً: hr_leave).
+
+        %%s هي طريقة للكتابة الآمنة لوسيط %s داخل سلسلة بصيغة format.
+
+    record.id: هو معرف السجل المراد حذفه.
+
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+	message_post(
+                body=(
+                
+                ),
+                subject="تأكيد مهمة",
+                message_type="notification",
+                subtype_xmlid="mail.mt_note",
+            )
+
+
+	activity_schedule(
+                    'mail.mail_activity_data_todo',
+                    user_id=rec.responsible_id.user_id.id,
+                    note=(f"تم تفعيل مهمة: {rec.mission_id.name if rec.mission_id else 'مهمة'}"),
+                    summary="مهمة جديدة مفعلة"
+                )
+                
+                
+        record.activity_schedule(
+             'mail.mail_activity_data_todo',
+            user_id=record.user_id.id or self.env.uid,
+            note="تم إنشاء طلب صيانة جديد، الرجاء المراجعة والمتابعة.",
+            summary="تم إنشاء طلب صيانة جديد",
+        )
+                
+                         
+ -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------               
+ ✅***       
+ 	# All Links
+        base_url = self.env['ir.config_parameter'].sudo().get_param('web.base.url')
+        custom_url = f"{base_url}/web#id={record.id}&model=maintenance.request.custom&view_type=form"
+        print("record>>>>>>>>>>>>>>>>>>>=",record)
+        request_url = f"{base_url}/web#id={linked_request.id}&model=maintenance.request&view_type=form"
+
+        # Activity in maintenance.request
+        activity_note_maintenance_request = f"""
+            <p>
+                <strong>{_("A New Maintenance Request Has Been Created. Please Review And Follow Up.")}</strong>
+            </p>
+            <ul>
+                <li><strong>{_("Request Name")}:</strong> {record.name}</li>
+                <li><strong>{_("Equipment")}:</strong> {record.equipment_id.name or 'N/A'}</li>
+                <li><strong>{_("Priority")}:</strong> {dict(record._fields['priority'].selection).get(record.priority) or ' '}</li>
+                <li><strong>{_("Scheduled Date")}:</strong> {record.scheduled_date or ' '}</li>
+            </ul>
+            <p>
+            <p>
+            🔗 <a href="{request_url}" target="_blank" style="color:#0b5394;text-decoration:underline;">{_("Open Original Request")}</a>
+        </p>
+            </p>
+        """
+        # Activity in maintenance.request.custom
+        activity_note_maintenance_request_custom = f"""
+                    <p>
+                        <strong>{_("A New Maintenance Request Has Been Created. Please Review And Follow Up.")}</strong>
+                    </p>
+                    <ul>
+                        <li><strong>{_("Request Name")}:</strong> {record.name}</li>
+                        <li><strong>{_("Equipment")}:</strong> {record.equipment_id.name or 'N/A'}</li>
+                        <li><strong>{_("Priority")}:</strong> {dict(record._fields['priority'].selection).get(record.priority) or ' '}</li>
+                        <li><strong>{_("Scheduled Date")}:</strong> {record.scheduled_date or ' '}</li>
+                    </ul>
+                    <p>
+                    <p>
+                    🔗 <a href="{custom_url}" target="_blank" style="color:#0b5394;text-decoration:underline;">{_("Open Custom Request")}</a><br/>
+                </p>
+                    </p>
+                """
+
+        # ⬇ إشعار في الموديل الأساسي
+        self.env['mail.activity'].create({
+            'activity_type_id': self.env.ref('mail.mail_activity_data_todo').id,
+            'summary': _("New Maintenance Request: %s") % record.name,
+            'note': activity_note_maintenance_request,
+            'user_id': record.employee_id.user_id.id if record.employee_id else self.env.uid,
+            'res_id': linked_request.id,
+            'res_model_id': self.env['ir.model']._get_id('maintenance.request'),
+            'date_deadline': fields.Date.today(),
+        })
+
+        # ⬇ إشعار في الموديل الـ Custom
+        self.env['mail.activity'].create({
+            'activity_type_id': self.env.ref('mail.mail_activity_data_todo').id,
+            'summary': _("New Custom Maintenance Request: %s") % record.name,
+            'note': activity_note_maintenance_request_custom,
+            'user_id': record.employee_id.user_id.id if record.employee_id else self.env.uid,
+            'res_id': record.id,
+            'res_model_id': self.env['ir.model']._get_id('maintenance.request.custom'),
+            'date_deadline': fields.Date.today(),
+        })
+        return record
+ 
+ -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+   ✅***     
+    <filter string="From Date" name="from_date" date="اسم الحقل" start_month="-11" start_year="-5">
+    
+         <filter name="filter_1_days" string="1 Day" domain="[('check_in', '&gt;=', (datetime.date.today() - datetime.timedelta(days=1)).strftime('%Y-%m-%d 00:00:00'))
+         ('check_in', '&lt;=', time.strftime('%Y-%m-%d 23:59:59'))]"/>
+         
+    </filter>            
+                
+                
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------        
+           اخفاء جروب 
+   @api.model
+    def get_application_groups(self, domain):
+        group_id = self.env.ref('base.group_multi_currency', raise_if_not_found=False).id
+        print('group_id>>>>>>>>>>>>>', group_id)
+        domain = domain + [('id', '!=', group_id)]
+        return super().get_application_groups(domain)
+                
+                
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+class="hr-mission-type-view"
+field name >>> active
+
+
+.o_list_view.hr-mission-type-view th[data-name="active"]
+{
+}
+
+.o_list_view.hr-mission-type-view td[name="attendance_employee_id"]
+{
+}
+
+
+.o_list_view.openacademy-session-tree-view td {
+    border-right: 1px solid #ddd; /* خط عمودي خفيف */
+    text-align: center;
+}                
+                
+ -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------               
+                
+                
+ == <t t-set="rtl" t-value="docs and docs[0].env.lang == 'ar_001'"/>
+                <t t-foreach="docs" t-as="doc">
+                    <t t-call="web.external_layout">
+ ==                      <div class="page" t-att-style="'direction: %s;' % ('rtl' if rtl else 'ltr')">
+التقرير يتكيف تلقائيًا مع اللغة العربية من حيث اتجاه النصوص والعناصر.
+
+يمكن استخدام نفس المتغير rtl لتغيير محاذاة النصوص (text-align)، اتجاه الصفوف (flex-direction) والجداول.               
+                
+ ==  <t t-set="counter" t-value="1"/>
+                                <tr t-foreach="o.attendees_ids" t-as="attendee" style="text-align:center;">
+                                    <td style="padding: 8px; border: 1px solid #ddd;">
+  ==                                      <t t-esc="counter"/>
+  ==                                    <t t-set="counter" t-value="counter + 1"/>
+                
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ كيفية إرسال إخطار الويب للمستخدمين في Odoo 
+ 
+ 
+rec.doctor_id.user_id.notify_warning(message="This doctor already has an appointment at this time!")
+rec.doctor_id.user_id.notify_success(message="Appointment completed successfully!")
+rec.doctor_id.user_id.notify_info(message="Doctor’s schedule updated.")
+
+  -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+from odoo import models, api
+from odoo.exceptions import UserError
+
+class HospitalInvoiceReport(models.AbstractModel):
+    _name = 'report.om_hospital.report_hospital_invoice_template'
+    # report_hospital_invoice_template ====>> name of template
+
+    @api.model
+    def _get_report_values(self, docids, data=None):
+        print('docids================', docids)
+        invoices = self.env['hospital.invoice'].browse(docids)
+        print('invoices================', invoices)
+        for inv in invoices:
+            if inv.state not in ['confirmed', 'paid']:
+                raise UserError(f"You cannot print invoice '{inv.name}' in state '{inv.state}'!")
+        return {
+            'doc_ids': docids,
+            'doc_model': 'hospital.invoice',
+            'docs': invoices,
+        }
+ 
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+✅*** the group name of Administrator is >>>>> group_sale_manager
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+نوع الفاتورة (move_type)...... 
+من نوع out_invoice (فاتورة مبيعات للعميل)
+الشرط: ('move_type', '=', 'out_invoice')
+المعنى: نختار فواتير العملاء فقط، وليس الموردين أو القيود المحاسبية الأخرى.
+قيم move_type المحتملة:
+																				out_invoice → فاتورة عميل (Customer Invoice)
+																				in_invoice → فاتورة مورد (Vendor Bill)
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ملاحظات حول payment_state في Odoo:
+																			not_paid → لم يتم الدفع بعد (No payment)
+																			in_payment → جاري الدفع (Partial payment in progress)
+																			paid → تم الدفع بالكامل
+																			partial → دفع جزئي   -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+🎯 الخلاصة بالراحة جدًا:
+الفواتير المفتوحة = ديون العميل اللي لسه ما اتدفعتش.
+دفع كل الفاتورة؟ → مغلقة
+دفع جزء؟ → مفتوحة
+ما دفعش؟ → مفتوحة
+فاتورة draft؟ → مش محسوبة
+فاتورة cancelled؟ → مش محسوبة
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+عند استخدام المبيعات (Sales Order) → استعمل out_invoice.
+عند استخدام المشتريات (Purchase Order) → استعمل in_invoice.
+																					             Vendor Bill المورد in_invoice
+																					       Customer Invoice العميل out_invoice
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+لو عندك حقل ون تو مني وعاوز تغير اسم Add Line 
+<control>
+	<create string="Add a Product"/>
+</control>
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+الكود اللي عندك فعلاً بيخفي العنوان و الـ Title من external_layout_bold، لكن مش بيخفي الهيدر بالكامل
+<template id="hide_address" inherit_id="web.address_layout">
+        <xpath expr="//div[@name='address']" position="replace">
+        </xpath>
+    </template>
+    <template id="l10n_ca_external_layout_standard" inherit_id="web.external_layout_bold">
+        <xpath expr="//ul[@name='company_address_list']" position="replace">
+        </xpath>
+
+        <xpath expr="//h2[@t-out='layout_document_title']" position="replace">
+        </xpath>
+    </template>
+    
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+🧠 الخلاصة
+self.state = قبل التغيير
+vals.get('state') = بعد التغيير
+
+        def write(self, vals):
+        if 'state' in vals:
+            for record in self:
+            
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if vals.get('ref', 'new') == 'new':
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+for open wizard 
+
+ure_one()
+    action = self.env["ir.actions.act_window"]._for_xml_id("")
+    return action
+    
+return {
+            'name' : 'Change State',
+            'type': 'ir.actions.act_window',
+            'res_model': 'property.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'view_id': self.env.ref('app_one.view_property_wizard_form').id,
+            'context': {'default_property_id': self.id},
+        }
+        
+for smart button :
+self.ensure_one()
+        return {
+            'name': _('Owner'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'owner',
+            'view_mode': 'form',
+            'res_id': self.owner_id.id,
+            'target': 'current',
+        }
+
+
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+
+
+
+
+
+
+
+
+
+
+
